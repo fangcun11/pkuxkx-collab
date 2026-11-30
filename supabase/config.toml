@@ -1,0 +1,4 @@
+project_id = "pkuxkx-collab"
+
+[functions.agent-api]
+verify_jwt = false
