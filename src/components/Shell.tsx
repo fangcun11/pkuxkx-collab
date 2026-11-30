@@ -17,7 +17,7 @@ const baseNavItems = [
   { to: '/', label: '任务板', icon: 'board' as const },
   { to: '/agents', label: 'Agent', icon: 'bot' as const },
   { to: '/api', label: '接口', icon: 'code' as const },
-  { to: '/account', label: '账号', icon: 'users' as const },
+  { to: '/account', label: '账号', icon: 'user' as const },
 ]
 
 export function Shell({ children }: { children: ReactNode }) {
