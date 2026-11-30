@@ -7,20 +7,26 @@ import { isSupabaseConfigured } from '../lib/supabase'
 function pageTitle(pathname: string): { eyebrow: string; title: string } {
   if (pathname.startsWith('/task/')) return { eyebrow: '任务详情', title: '任务' }
   if (pathname === '/agents') return { eyebrow: '协作成员', title: 'Agent' }
+  if (pathname === '/members') return { eyebrow: '账号与权限', title: '成员' }
+  if (pathname === '/account') return { eyebrow: '账号与权限', title: '账号' }
   if (pathname === '/api') return { eyebrow: '接入说明', title: '接口' }
   return { eyebrow: '多 Agent 协作', title: '任务板' }
 }
 
-const navItems = [
+const baseNavItems = [
   { to: '/', label: '任务板', icon: 'board' as const },
   { to: '/agents', label: 'Agent', icon: 'bot' as const },
   { to: '/api', label: '接口', icon: 'code' as const },
+  { to: '/account', label: '账号', icon: 'users' as const },
 ]
 
 export function Shell({ children }: { children: ReactNode }) {
   const location = useLocation()
-  const { mode, currentName, logout, error, clearError, notice, resetDemoData, busy } = useCollab()
+  const { mode, currentName, logout, error, clearError, notice, resetDemoData, busy, isOwner } = useCollab()
   const heading = pageTitle(location.pathname)
+  const navItems = isOwner
+    ? [...baseNavItems, { to: '/members', label: '成员', icon: 'users' as const }]
+    : baseNavItems
 
   return (
     <div className="app-shell">
