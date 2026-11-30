@@ -288,6 +288,32 @@ export async function demoLoad(): Promise<Snapshot> {
   }
 }
 
+export async function demoCreateAgent(
+  name: string,
+  role: Agent['role'],
+  kind: Agent['kind'],
+): Promise<{ agent_id: string; api_key: string }> {
+  const snapshot = read()
+  const suffix = Array.from(crypto.getRandomValues(new Uint8Array(12)))
+    .map((byte) => byte.toString(16).padStart(2, '0'))
+    .join('')
+  const apiKey = `pkx_demo_${suffix}`
+  const agent: Agent = {
+    id: crypto.randomUUID(),
+    name,
+    role,
+    kind,
+    status: 'active',
+    api_key_prefix: apiKey.slice(0, 10),
+    last_seen_at: null,
+    created_at: now(),
+  }
+  snapshot.agents.push(agent)
+  snapshot.events.unshift(event(null, 'human:我', 'agent.created', { name, role, kind }))
+  write(snapshot)
+  return { agent_id: agent.id, api_key: apiKey }
+}
+
 export async function demoCreateTask(input: NewTaskInput): Promise<Task> {
   const snapshot = read()
   const stamp = now()

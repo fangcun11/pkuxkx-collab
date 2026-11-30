@@ -64,6 +64,31 @@ export interface Agent {
   created_at: string
 }
 
+export interface Profile {
+  id: string
+  username: string | null
+  display_name: string | null
+  role: 'owner' | 'member'
+  status: 'active' | 'disabled'
+  created_at: string
+}
+
+export interface MemberCredentialsSummary {
+  user_id: string
+  username: string
+  failed_count: number
+  locked_at: string | null
+  locked_until: string | null
+  permanent_lock: boolean
+  lock_count: number
+  last_login_at: string | null
+  must_change_password: boolean
+}
+
+export interface Member extends Profile {
+  credentials: MemberCredentialsSummary | null
+}
+
 export interface Task {
   id: string
   title: string

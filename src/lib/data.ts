@@ -1,16 +1,21 @@
 import type { Session } from '@supabase/supabase-js'
-import { appBaseUrl, isSupabaseConfigured, supabase } from './supabase'
+import { appBaseUrl, isSupabaseConfigured, supabase, supabaseAnonKey, supabaseUrl } from './supabase'
 import {
   demoAddMessage,
+  demoCreateAgent,
   demoCreateTask,
   demoLoad,
   demoReset,
   demoUpdateTask,
 } from './demo'
 import type {
+  AgentKind,
+  Member,
   Message,
   MessageKind,
   NewTaskInput,
+  Profile,
+  Role,
   Snapshot,
   Task,
   TaskPatch,
@@ -55,6 +60,116 @@ export async function loadSnapshot(): Promise<Snapshot> {
     handoffs: handoffs.data ?? [],
     events: events.data ?? [],
   }
+}
+
+export async function loadProfile(session: Session | null): Promise<Profile | null> {
+  if (!supabase || !session) return null
+  const { data, error } = await supabase
+    .from('profiles')
+    .select('id, username, display_name, role, status, created_at')
+    .eq('id', session.user.id)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  return (data as Profile | null) ?? null
+}
+
+async function callFunction<T>(
+  name: string,
+  body: Record<string, unknown>,
+  useSession = false,
+): Promise<T> {
+  if (!isSupabaseConfigured) throw new Error('尚未配置 Supabase')
+
+  let token = supabaseAnonKey
+  if (useSession) {
+    const { data } = await supabase!.auth.getSession()
+    token = data.session?.access_token ?? supabaseAnonKey
+  }
+
+  const response = await fetch(`${supabaseUrl}/functions/v1/${name}`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      apikey: supabaseAnonKey,
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify(body),
+  })
+
+  const payload = await response.json().catch(() => ({})) as {
+    ok?: boolean
+    error?: { message?: string }
+  }
+  if (!response.ok || !payload.ok) {
+    throw new Error(payload.error?.message || '请求失败')
+  }
+  return payload as T
+}
+
+export async function signInWithMember(username: string, password: string): Promise<void> {
+  if (!supabase) throw new Error('尚未配置 Supabase')
+  const result = await callFunction<{ token_hash: string }>('member-login', { username, password })
+  const { error } = await supabase.auth.verifyOtp({ token_hash: result.token_hash, type: 'magiclink' })
+  if (error) throw new Error(error.message)
+}
+
+export async function bootstrapOwner(
+  username: string,
+  password: string,
+  displayName: string,
+): Promise<void> {
+  await callFunction('member-bootstrap', { username, password, displayName })
+}
+
+export async function setMyPassword(username: string, password: string): Promise<void> {
+  await callFunction('member-self', { action: 'set_password', username, password }, true)
+}
+
+export async function listMembers(): Promise<Member[]> {
+  const result = await callFunction<{ members: Member[] }>('member-admin', { action: 'list' }, true)
+  return result.members
+}
+
+export async function createMember(
+  username: string,
+  displayName: string,
+  role: 'owner' | 'member',
+): Promise<{ member: Member; password: string }> {
+  return callFunction('member-admin', { action: 'create', username, displayName, role }, true)
+}
+
+export async function resetMemberPassword(userId: string): Promise<string> {
+  const result = await callFunction<{ password: string }>('member-admin', { action: 'reset', userId }, true)
+  return result.password
+}
+
+export async function unlockMember(userId: string): Promise<void> {
+  await callFunction('member-admin', { action: 'unlock', userId }, true)
+}
+
+export async function setMemberStatus(userId: string, status: 'active' | 'disabled'): Promise<void> {
+  await callFunction('member-admin', { action: status === 'active' ? 'enable' : 'disable', userId }, true)
+}
+
+export async function createAgent(
+  name: string,
+  role: Role,
+  kind: AgentKind,
+): Promise<{ agent_id: string; api_key: string }> {
+  if (!supabase) return demoCreateAgent(name, role, kind)
+
+  const { data, error } = await supabase.rpc('create_agent', {
+    p_name: name,
+    p_role: role,
+    p_kind: kind,
+  })
+
+  if (error) throw new Error(error.message)
+  const row = (Array.isArray(data) ? data[0] : data) as
+    | { agent_id: string; api_key: string }
+    | undefined
+  if (!row?.api_key) throw new Error('创建 Agent 失败：没有返回 key')
+  return row
 }
 
 export async function createTask(input: NewTaskInput, session: Session | null): Promise<Task> {
