@@ -208,6 +208,21 @@ PKUXKX_AGENT_API=... PKUXKX_AGENT_KEY=... npm run agent:call -- claim '{"role":"
 - 主控可以重置成员密码、停用/启用账号、解除锁定。
 - 所有登录尝试写入 `login_events`，只有 owner 能读。
 
+如果唯一的主控把自己锁在门外，可在 Supabase SQL Editor 执行：
+
+```sql
+update public.member_credentials
+set failed_count = 0, locked_at = null, locked_until = null,
+    permanent_lock = false, lock_count = 0
+where username = 'fangcun11';
+
+update auth.users
+set banned_until = null
+where email = 'fangcun11@members.pkuxkx.local';
+```
+
+然后重新用账号密码登录。
+
 ## 数据模型
 
 - `agents`：名称、角色、类型、状态、key 哈希、key 前缀、最后活跃。
