@@ -1,0 +1,29 @@
+.button--danger { background: var(--surface); border-color: #e6bcbc; color: var(--red); }
+.button--danger:hover { background: var(--red-soft); }
+
+.pr-state { display: inline-flex; align-items: center; border-radius: 5px; padding: 1px 6px; font-size: 10px; font-weight: 650; white-space: nowrap; border: 1px solid transparent; }
+.pr-state--draft { color: var(--muted); background: var(--surface-3); border-color: var(--line); }
+.pr-state--open { color: var(--blue); background: var(--blue-soft); border-color: #cfdefb; }
+.pr-state--merged { color: #6d4aa3; background: #f3edfb; border-color: #e3d6f4; }
+.pr-state--closed { color: var(--red); background: var(--red-soft); border-color: #f3cdcd; }
+
+.ci-badge { display: inline-flex; align-items: center; gap: 5px; border-radius: 5px; padding: 1px 6px; font-size: 10px; font-weight: 650; white-space: nowrap; border: 1px solid transparent; }
+.ci-badge__dot { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
+.ci-badge--pending { color: var(--amber); background: var(--amber-soft); border-color: #f2dfb6; }
+.ci-badge--success { color: var(--green); background: var(--green-soft); border-color: #cce6d8; }
+.ci-badge--failure { color: var(--red); background: var(--red-soft); border-color: #f3cdcd; }
+.ci-badge--neutral { color: var(--muted); background: var(--surface-3); border-color: var(--line); }
+.ci-badge--cancelled { color: var(--muted); background: var(--surface-3); border-color: var(--line); }
+.ci-link:hover { text-decoration: none; }
+
+.status-action:disabled { opacity: 0.42; cursor: not-allowed; }
+.status-actions__hint { color: var(--muted); font-size: 10px; line-height: 1.5; margin-top: 7px; }
+
+.review-panel { border-color: #ead9b6; background: #fffdf7; }
+.review-panel__hint { color: var(--muted); font-size: 11px; line-height: 1.55; margin-bottom: 9px; }
+.review-panel__note { width: 100%; min-height: 66px; resize: vertical; border: 1px solid var(--line-strong); border-radius: 8px; padding: 8px 9px; background: var(--surface); color: var(--ink); font-size: 12px; line-height: 1.55; }
+.review-panel__note:focus { outline: 2px solid rgba(46, 107, 97, 0.18); border-color: var(--primary); }
+.review-panel__actions { display: grid; gap: 6px; margin-top: 8px; }
+.review-result { border-color: #d7e8e4; background: #f8fcfb; }
+.review-result p { font-size: 12px; }
+.review-result__note { color: var(--ink-2); margin-top: 6px; white-space: pre-wrap; }
