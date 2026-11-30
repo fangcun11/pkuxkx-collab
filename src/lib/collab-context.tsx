@@ -21,6 +21,7 @@ import {
   mode,
   onAuthChange,
   resetDemo,
+  reviewTask as reviewTaskRecord,
   setMyPassword as setMyPasswordRecord,
   signInWithEmail,
   signInWithGitHub,
@@ -63,6 +64,7 @@ interface CollabContextValue {
   createTask: (input: NewTaskInput) => Promise<Task>
   createAgent: (name: string, role: Role, kind: AgentKind) => Promise<{ agent_id: string; api_key: string }>
   updateTask: (id: string, patch: TaskPatch) => Promise<Task>
+  reviewTask: (id: string, decision: 'approve' | 'return', note: string) => Promise<Task>
   addMessage: (taskId: string, body: string, kind: MessageKind) => Promise<void>
   resetDemoData: () => Promise<void>
   loginGitHub: () => Promise<void>
@@ -184,6 +186,10 @@ export function CollabProvider({ children }: { children: ReactNode }) {
     createTask: (input) => run(() => createTaskRecord(input, session), '任务已创建'),
     createAgent: (name, role, kind) => run(() => createAgentRecord(name, role, kind), 'Agent 已创建'),
     updateTask: (id, patch) => run(() => updateTaskRecord(id, patch, session), '任务已更新'),
+    reviewTask: (id, decision, note) => run(
+      () => reviewTaskRecord(id, decision, note, session),
+      decision === 'approve' ? '审阅通过，任务已完成' : '已退回重做',
+    ),
     addMessage: async (taskId, body, kind) => {
       await run(() => addMessageRecord(taskId, body, kind, session), '留言已发送')
     },

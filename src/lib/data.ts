@@ -6,6 +6,7 @@ import {
   demoCreateTask,
   demoLoad,
   demoReset,
+  demoReviewTask,
   demoUpdateTask,
 } from './demo'
 import type {
@@ -210,6 +211,37 @@ export async function updateTask(
 
   if (error) throw new Error(error.message)
   return data as Task
+}
+
+export async function reviewTask(
+  id: string,
+  decision: 'approve' | 'return',
+  note: string,
+  session: Session | null,
+): Promise<Task> {
+  if (!supabase) {
+    return demoReviewTask(id, decision, note, displayName(session))
+  }
+
+  const { data, error } = await supabase.rpc('review_task', {
+    p_task_id: id,
+    p_decision: decision,
+    p_note: note.trim() || null,
+  })
+
+  if (error) throw new Error(error.message)
+  const row = (Array.isArray(data) ? data[0] : data) as Task | null
+  if (!row) throw new Error('审阅失败：服务端没有返回任务')
+
+  // The RPC returns the raw task row; load the assignee relation for the UI.
+  const { data: full, error: fullError } = await supabase
+    .from('tasks')
+    .select('*, assignee:agents(*)')
+    .eq('id', id)
+    .single()
+
+  if (fullError) throw new Error(fullError.message)
+  return full as Task
 }
 
 export async function addMessage(

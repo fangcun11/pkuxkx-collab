@@ -65,7 +65,14 @@ const seedTasks: Task[] = [
     status: 'review',
     priority: 'normal',
     branch: 'feat/m11.6-taskd',
-    pr_url: null,
+    pr_url: 'https://github.com/fangcun11/pkuxkx-solo/pull/12',
+    pr_state: 'open',
+    pr_number: 12,
+    pr_title: 'M11.6 taskd 收尾',
+    pr_updated_at: new Date(Date.now() - 1000 * 60 * 60 * 3).toISOString(),
+    ci_status: 'success',
+    ci_url: 'https://github.com/fangcun11/pkuxkx-solo/actions/runs/1',
+    ci_updated_at: new Date(Date.now() - 1000 * 60 * 60 * 2).toISOString(),
     assignee_agent_id: 'demo-agent-claude',
     lease_until: null,
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 8).toISOString(),
@@ -81,6 +88,17 @@ const seedTasks: Task[] = [
     priority: 'normal',
     branch: 'feat/collab-pilot',
     pr_url: 'https://github.com/fangcun11/pkuxkx-solo/pull/1',
+    pr_state: 'merged',
+    pr_number: 1,
+    pr_title: 'collab-pilot 交接',
+    pr_updated_at: new Date(Date.now() - 1000 * 60 * 60 * 26).toISOString(),
+    ci_status: 'success',
+    ci_url: 'https://github.com/fangcun11/pkuxkx-solo/actions/runs/1',
+    ci_updated_at: new Date(Date.now() - 1000 * 60 * 60 * 26).toISOString(),
+    reviewed_by: 'demo-agent-main',
+    reviewed_by_name: '主控',
+    reviewed_at: new Date(Date.now() - 1000 * 60 * 60 * 25).toISOString(),
+    review_note: 'PR #1 已合并，CI 通过。',
     assignee_agent_id: 'demo-agent-doubao',
     lease_until: null,
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 30).toISOString(),
@@ -356,6 +374,47 @@ export async function demoUpdateTask(id: string, patch: TaskPatch, actor = 'huma
   } else {
     snapshot.events.unshift(event(id, actor, 'task.updated', { fields: Object.keys(patch) }))
   }
+  write(snapshot)
+  return next
+}
+
+export async function demoReviewTask(
+  id: string,
+  decision: 'approve' | 'return',
+  note: string,
+  reviewerName = '演示访客',
+): Promise<Task> {
+  const snapshot = read()
+  const index = snapshot.tasks.findIndex((task) => task.id === id)
+  if (index < 0) throw new Error('任务不存在')
+  const previous = snapshot.tasks[index]
+  const body = decision === 'approve' ? '审阅通过，任务完成。' : '审阅退回，请继续处理。'
+  const next: Task = {
+    ...previous,
+    status: decision === 'approve' ? 'done' : 'in_progress',
+    reviewed_by: null,
+    reviewed_by_name: reviewerName,
+    reviewed_at: now(),
+    review_note: note.trim() || null,
+    lease_until: null,
+    updated_at: now(),
+  }
+  snapshot.tasks[index] = next
+  snapshot.messages.push({
+    id: crypto.randomUUID(),
+    task_id: id,
+    agent_id: null,
+    author_id: null,
+    author_name: reviewerName,
+    body: note.trim() ? `${body}\n${note.trim()}` : body,
+    kind: 'status',
+    created_at: now(),
+  })
+  snapshot.events.unshift(
+    event(id, `human:${reviewerName}`, decision === 'approve' ? 'review.approved' : 'review.returned', {
+      note: note.trim() || null,
+    }),
+  )
   write(snapshot)
   return next
 }
