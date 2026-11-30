@@ -20,7 +20,7 @@ import { formatDateTime, shortSha, timeAgo } from '../lib/format'
 
 export function TaskPage() {
   const { taskId } = useParams()
-  const { snapshot, busy, updateTask, addMessage, reviewTask } = useCollab()
+  const { snapshot, busy, updateTask, addMessage, reviewTask, isOwner } = useCollab()
   const task = snapshot.tasks.find((item) => item.id === taskId)
   const [body, setBody] = useState('')
   const [kind, setKind] = useState<MessageKind>('comment')
@@ -246,34 +246,42 @@ export function TaskPage() {
             <section className="panel panel--tight review-panel">
               <div className="panel__head">
                 <h2>审阅</h2>
-                <span className="panel__count">待处理</span>
+                <span className="panel__count">{isOwner ? '待处理' : '等待主控'}</span>
               </div>
-              <p className="review-panel__hint">核对交接、PR 和 CI 结果后再处理。通过会直接完成，退回会回到进行中。</p>
-              <textarea
-                className="review-panel__note"
-                value={reviewNote}
-                onChange={(event) => setReviewNote(event.target.value)}
-                placeholder="审阅备注（可选，退回时建议写清原因）"
-                rows={3}
-              />
-              <div className="review-panel__actions">
-                <button
-                  className="button button--primary button--full"
-                  type="button"
-                  onClick={() => void submitReview('approve')}
-                  disabled={busy}
-                >
-                  通过并完成
-                </button>
-                <button
-                  className="button button--danger button--full"
-                  type="button"
-                  onClick={() => void submitReview('return')}
-                  disabled={busy}
-                >
-                  退回重做
-                </button>
-              </div>
+              <p className="review-panel__hint">
+                {isOwner
+                  ? '核对交接、PR 和 CI 结果后再处理。通过会直接完成，退回会回到进行中。'
+                  : '任务已提交审阅，只有主控可以通过或退回。'}
+              </p>
+              {isOwner && (
+                <>
+                  <textarea
+                    className="review-panel__note"
+                    value={reviewNote}
+                    onChange={(event) => setReviewNote(event.target.value)}
+                    placeholder="审阅备注（可选，退回时建议写清原因）"
+                    rows={3}
+                  />
+                  <div className="review-panel__actions">
+                    <button
+                      className="button button--primary button--full"
+                      type="button"
+                      onClick={() => void submitReview('approve')}
+                      disabled={busy}
+                    >
+                      通过并完成
+                    </button>
+                    <button
+                      className="button button--danger button--full"
+                      type="button"
+                      onClick={() => void submitReview('return')}
+                      disabled={busy}
+                    >
+                      退回重做
+                    </button>
+                  </div>
+                </>
+              )}
             </section>
           )}
 
