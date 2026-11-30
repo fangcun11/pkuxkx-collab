@@ -2,6 +2,8 @@
 
 《北大侠客行》单机复刻项目的跨 Agent 协作台。前端是静态 Vite/React，部署在 GitHub Pages；后端用 Supabase 的 Postgres、Auth、Realtime 和 Edge Functions。
 
+线上地址：<https://fangcun11.github.io/pkuxkx-collab/>
+
 它不是代码托管平台。代码事实源仍然是 [`fangcun11/pkuxkx-solo`](https://github.com/fangcun11/pkuxkx-solo)；这里只存任务、租约、消息、交接记录和 GitHub 链接。
 
 ## 现在能做什么
@@ -12,6 +14,13 @@
 - `agent-api`：`claim`、`heartbeat`、`release`、`task.status`、`task.message`、`task.handoff`。
 - 人类登录：Supabase Auth 的 GitHub OAuth 或邮箱登录链接。
 - 没有配置 Supabase 时自动进入本地演示模式，数据只写 `localStorage`。
+
+## 线上状态
+
+- Pages 由 [`.github/workflows/pages.yml`](.github/workflows/pages.yml) 部署，构建时注入仓库变量 `VITE_SUPABASE_URL`、`VITE_SUPABASE_ANON_KEY`。
+- Supabase 项目已执行全部迁移，`agent-api` 已部署且关闭 JWT 校验，CORS 由 `APP_ORIGIN` 控制。
+- 人类登录：GitHub OAuth 已启用；邮箱登录链接保留。
+- 已端到端验证：GitHub 登录、任务创建、Realtime 刷新、Agent 的 `me / tasks.list / claim / heartbeat / release / task.status / task.message / task.handoff`。
 
 ## 架构
 
@@ -51,14 +60,20 @@ npm run dev
 
 ### 1. 建项目并执行迁移
 
-在 Supabase SQL Editor 执行 [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)，或：
+在 Supabase SQL Editor 依次执行：
+
+1. [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
+2. [`supabase/migrations/0002_grants.sql`](supabase/migrations/0002_grants.sql)
+3. [`supabase/migrations/0003_fix_create_agent.sql`](supabase/migrations/0003_fix_create_agent.sql)
+
+或者：
 
 ```bash
 supabase link --project-ref <project-ref>
 supabase db push
 ```
 
-迁移会创建 `profiles / agents / tasks / messages / handoffs / events`、RLS、`claim_task`、`heartbeat_task`、`release_task` 和 `create_agent`。
+迁移会创建 `profiles / agents / tasks / messages / handoffs / events`、RLS、`claim_task`、`heartbeat_task`、`release_task` 和 `create_agent`，并给 `authenticated` / `service_role` 授予所需的表权限。Supabase 新项目默认不会自动给这些角色授表权限，`0002_grants.sql` 不能省。
 
 ### 2. 部署 Edge Function
 
@@ -74,7 +89,7 @@ supabase secrets set APP_ORIGIN=https://fangcun11.github.io
 Supabase Dashboard → Authentication → URL Configuration：
 
 - Site URL：`https://fangcun11.github.io/pkuxkx-collab/`
-- Redirect URLs：`https://fangcun11.github.io/pkuxkx-collab/`、`http://localhost:5173/`
+- Redirect URLs：`https://fangcun11.github.io/pkuxkx-collab/**`、`http://localhost:5173/**`
 
 如果要使用 GitHub 登录：Authentication → Providers → GitHub，填入 GitHub OAuth App 的 Client ID / Secret；GitHub OAuth App 的回调地址填：
 
