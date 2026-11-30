@@ -212,10 +212,11 @@ async function handleCi(
   if (!task) return { taskId: null, action: 'unmatched' }
 
   const taskId = String(task.id)
-  const ciUrl =
-    stringOrNull(check.html_url) ??
-    stringOrNull(check.details_url) ??
-    stringOrNull(check.url)
+  const htmlUrl = stringOrNull(check.html_url)
+  const fallbackUrl = stringOrNull(check.details_url) ?? stringOrNull(check.url)
+  // check_suite 只有 API url，常在 workflow_run 之后到达；不要用它覆盖已有的 Actions 页面链接。
+  const ciUrl = htmlUrl ??
+    (task.ci_url && String(task.ci_url).includes('/actions/runs/') ? String(task.ci_url) : fallbackUrl)
   const patch: JsonRecord = {
     ci_status: normalizeCiStatus(status, conclusion),
     ci_url: ciUrl,
