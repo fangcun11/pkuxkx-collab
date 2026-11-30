@@ -23,6 +23,9 @@ export const ROLE_LABELS: Record<Role, string> = {
 export const STATUSES = ['ready', 'in_progress', 'review', 'done', 'blocked'] as const
 export type TaskStatus = (typeof STATUSES)[number]
 
+export type PrState = 'draft' | 'open' | 'merged' | 'closed'
+export type CiStatus = 'pending' | 'success' | 'failure' | 'neutral' | 'cancelled'
+
 export const STATUS_LABELS: Record<TaskStatus, string> = {
   ready: '待领取',
   in_progress: '进行中',
@@ -100,6 +103,17 @@ export interface Task {
   pr_url: string | null
   assignee_agent_id: string | null
   lease_until: string | null
+  reviewed_by?: string | null
+  reviewed_by_name?: string | null
+  reviewed_at?: string | null
+  review_note?: string | null
+  pr_state?: PrState | null
+  pr_number?: number | null
+  pr_title?: string | null
+  pr_updated_at?: string | null
+  ci_status?: CiStatus | null
+  ci_url?: string | null
+  ci_updated_at?: string | null
   created_at: string
   updated_at: string
   assignee?: Agent | null

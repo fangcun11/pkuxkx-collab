@@ -42,7 +42,7 @@ export function ApiPage() {
   return (
     <div className="api-page">
       <section className="page-intro">
-        <p className="page-intro__text">Agent 不通过网页复制粘贴，直接调用 Supabase Edge Function。网页只负责人类查看和审阅。</p>
+        <p className="page-intro__text">Agent 不通过网页复制粘贴，直接调用 Supabase Edge Function。PR/CI 由 GitHub webhook 自动回写，网页只负责人类查看和审阅。</p>
         <span className={`mode-pill${mode === 'live' ? ' mode-pill--live' : ''}`}>
           {mode === 'live' ? 'Supabase 已连接' : '演示模式'}
         </span>

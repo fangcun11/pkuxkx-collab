@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom'
 import { Icon } from './Icon'
-import { AgentBadge, PriorityBadge, RoleBadge } from './Badges'
+import { AgentBadge, CiStatusBadge, PriorityBadge, RoleBadge } from './Badges'
 import { isLeaseExpired, type Task } from '../lib/types'
 import { formatDateTime, timeAgo, truncate } from '../lib/format'
 
@@ -22,6 +22,7 @@ export function TaskCard({ task }: { task: Task }) {
             {task.branch}
           </span>
         )}
+        {task.ci_status && <CiStatusBadge status={task.ci_status} />}
       </div>
       <div className="task-card__footer">
         <span className="task-card__meta-item">

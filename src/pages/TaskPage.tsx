@@ -3,7 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { useCollab } from '../lib/collab-context'
 import { EmptyState } from '../components/EmptyState'
 import { Icon } from '../components/Icon'
-import { AgentBadge, PriorityBadge, RoleBadge, StatusBadge } from '../components/Badges'
+import { AgentBadge, CiStatusBadge, PriorityBadge, PrStateBadge, RoleBadge, StatusBadge } from '../components/Badges'
 import {
   MESSAGE_KINDS,
   MESSAGE_KIND_LABELS,
@@ -20,13 +20,14 @@ import { formatDateTime, shortSha, timeAgo } from '../lib/format'
 
 export function TaskPage() {
   const { taskId } = useParams()
-  const { snapshot, busy, updateTask, addMessage } = useCollab()
+  const { snapshot, busy, updateTask, addMessage, reviewTask } = useCollab()
   const task = snapshot.tasks.find((item) => item.id === taskId)
   const [body, setBody] = useState('')
   const [kind, setKind] = useState<MessageKind>('comment')
   const [branch, setBranch] = useState('')
   const [prUrl, setPrUrl] = useState('')
   const [priority, setPriority] = useState<TaskPriority>('normal')
+  const [reviewNote, setReviewNote] = useState('')
   const [savingMeta, setSavingMeta] = useState(false)
 
   useEffect(() => {
@@ -93,6 +94,15 @@ export function TaskPage() {
     }
   }
 
+  const submitReview = async (decision: 'approve' | 'return') => {
+    try {
+      await reviewTask(task.id, decision, reviewNote)
+      setReviewNote('')
+    } catch {
+      // Error is surfaced by the provider toast.
+    }
+  }
+
   return (
     <div className="task-page">
       <Link to="/" className="back-link">
@@ -105,12 +115,15 @@ export function TaskPage() {
           <RoleBadge role={task.role} />
           <StatusBadge status={task.status} />
           <PriorityBadge priority={task.priority} />
+          {task.pr_state && <PrStateBadge state={task.pr_state} />}
+          {task.ci_status && <CiStatusBadge status={task.ci_status} />}
           {isLeaseExpired(task) && <span className="inline-warning">租约已过期</span>}
         </div>
         <h1>{task.title}</h1>
         <div className="task-head__sub">
           <span>创建于 {formatDateTime(task.created_at)}</span>
           <span>更新于 {timeAgo(task.updated_at)}</span>
+          {task.pr_number && <span>PR #{task.pr_number}</span>}
           <span>ID {task.id.slice(0, 8)}</span>
         </div>
       </header>
@@ -207,20 +220,75 @@ export function TaskPage() {
               <h2>状态</h2>
             </div>
             <div className="status-actions">
-              {STATUSES.map((status) => (
+              {STATUSES.map((status) => {
+                const completionLocked = status === 'done' && task.status !== 'done'
+                return (
+                  <button
+                    key={status}
+                    type="button"
+                    className={`status-action${task.status === status ? ' status-action--active' : ''}`}
+                    onClick={() => void changeStatus(status)}
+                    disabled={busy || completionLocked}
+                    title={completionLocked ? '请先把任务提交审阅，由审阅人通过后完成' : undefined}
+                  >
+                    <span className={`status-dot status-dot--${status}`} />
+                    {STATUS_LABELS[status]}
+                  </button>
+                )
+              })}
+            </div>
+            {task.status !== 'done' && (
+              <p className="status-actions__hint">“已完成”需先进入待审阅，由审阅人通过。</p>
+            )}
+          </section>
+
+          {task.status === 'review' && (
+            <section className="panel panel--tight review-panel">
+              <div className="panel__head">
+                <h2>审阅</h2>
+                <span className="panel__count">待处理</span>
+              </div>
+              <p className="review-panel__hint">核对交接、PR 和 CI 结果后再处理。通过会直接完成，退回会回到进行中。</p>
+              <textarea
+                className="review-panel__note"
+                value={reviewNote}
+                onChange={(event) => setReviewNote(event.target.value)}
+                placeholder="审阅备注（可选，退回时建议写清原因）"
+                rows={3}
+              />
+              <div className="review-panel__actions">
                 <button
-                  key={status}
+                  className="button button--primary button--full"
                   type="button"
-                  className={`status-action${task.status === status ? ' status-action--active' : ''}`}
-                  onClick={() => void changeStatus(status)}
+                  onClick={() => void submitReview('approve')}
                   disabled={busy}
                 >
-                  <span className={`status-dot status-dot--${status}`} />
-                  {STATUS_LABELS[status]}
+                  通过并完成
                 </button>
-              ))}
-            </div>
-          </section>
+                <button
+                  className="button button--danger button--full"
+                  type="button"
+                  onClick={() => void submitReview('return')}
+                  disabled={busy}
+                >
+                  退回重做
+                </button>
+              </div>
+            </section>
+          )}
+
+          {task.reviewed_at && task.status !== 'review' && (
+            <section className="panel panel--tight review-result">
+              <div className="panel__head">
+                <h2>审阅记录</h2>
+              </div>
+              <p>
+                <strong>{task.reviewed_by_name ?? '成员'}</strong>
+                <span className="muted"> · {timeAgo(task.reviewed_at)}</span>
+              </p>
+              {task.review_note && <p className="review-result__note">{task.review_note}</p>}
+            </section>
+          )}
 
           <section className="panel panel--tight">
             <div className="panel__head">
@@ -246,6 +314,28 @@ export function TaskPage() {
               <div>
                 <dt>PR</dt>
                 <dd>{task.pr_url ? <a href={task.pr_url} target="_blank" rel="noreferrer">打开 PR</a> : '—'}</dd>
+              </div>
+              <div>
+                <dt>PR 状态</dt>
+                <dd>{task.pr_state ? <PrStateBadge state={task.pr_state} /> : '—'}</dd>
+              </div>
+              <div>
+                <dt>CI</dt>
+                <dd>
+                  {task.ci_status ? (
+                    task.ci_url ? (
+                      <a href={task.ci_url} target="_blank" rel="noreferrer" className="ci-link">
+                        <CiStatusBadge status={task.ci_status} />
+                      </a>
+                    ) : (
+                      <CiStatusBadge status={task.ci_status} />
+                    )
+                  ) : '—'}
+                </dd>
+              </div>
+              <div>
+                <dt>审阅人</dt>
+                <dd>{task.reviewed_at ? `${task.reviewed_by_name ?? '成员'} · ${timeAgo(task.reviewed_at)}` : '—'}</dd>
               </div>
             </dl>
           </section>

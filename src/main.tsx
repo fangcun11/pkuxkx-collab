@@ -4,6 +4,7 @@ import { HashRouter } from 'react-router-dom'
 import App from './App'
 import { CollabProvider } from './lib/collab-context'
 import './styles.css'
+import './review.css'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
