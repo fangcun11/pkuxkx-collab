@@ -12,15 +12,16 @@
 - 任务详情：说明、状态、负责人、租约、分支、PR、消息和交接记录。
 - Agent：每个 Agent 独立 API key，按角色领取任务。
 - `agent-api`：`claim`、`heartbeat`、`release`、`task.status`、`task.message`、`task.handoff`。
-- 人类登录：Supabase Auth 的 GitHub OAuth 或邮箱登录链接。
+- 人类登录：主控在后台创建成员账号和密码；成员用账号密码登录，不再开放 GitHub / 邮箱自助注册。
+- 登录保护：连续输错 5 次锁定 30 分钟；24 小时内锁定 3 次转永久锁，必须主控解锁。
 - 没有配置 Supabase 时自动进入本地演示模式，数据只写 `localStorage`。
 
 ## 线上状态
 
 - Pages 由 [`.github/workflows/pages.yml`](.github/workflows/pages.yml) 部署，构建时注入仓库变量 `VITE_SUPABASE_URL`、`VITE_SUPABASE_ANON_KEY`。
 - Supabase 项目已执行全部迁移，`agent-api` 已部署且关闭 JWT 校验，CORS 由 `APP_ORIGIN` 控制。
-- 人类登录：GitHub OAuth 已启用；邮箱登录链接保留。
-- 已端到端验证：GitHub 登录、任务创建、Realtime 刷新、Agent 的 `me / tasks.list / claim / heartbeat / release / task.status / task.message / task.handoff`。
+- 人类登录：主控账号 `fangcun11` 已创建；开放注册已关闭，GitHub Provider 已关闭；成员只能由主控创建。
+- 已端到端验证：账号密码登录、连续失败锁定、主控解锁、永久锁、创建/重置成员、任务创建、Realtime 刷新、Agent 的 `me / tasks.list / claim / heartbeat / release / task.status / task.message / task.handoff`。
 
 ## 架构
 
@@ -65,6 +66,8 @@ npm run dev
 1. [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
 2. [`supabase/migrations/0002_grants.sql`](supabase/migrations/0002_grants.sql)
 3. [`supabase/migrations/0003_fix_create_agent.sql`](supabase/migrations/0003_fix_create_agent.sql)
+4. [`supabase/migrations/0004_agent_creation_grant.sql`](supabase/migrations/0004_agent_creation_grant.sql)
+5. [`supabase/migrations/0005_member_accounts.sql`](supabase/migrations/0005_member_accounts.sql)
 
 或者：
 
@@ -73,13 +76,17 @@ supabase link --project-ref <project-ref>
 supabase db push
 ```
 
-迁移会创建 `profiles / agents / tasks / messages / handoffs / events`、RLS、`claim_task`、`heartbeat_task`、`release_task` 和 `create_agent`，并给 `authenticated` / `service_role` 授予所需的表权限。Supabase 新项目默认不会自动给这些角色授表权限，`0002_grants.sql` 不能省。
+迁移会创建 `profiles / agents / tasks / messages / handoffs / events / member_credentials / login_events`、RLS、`claim_task`、`heartbeat_task`、`release_task`、`create_agent` 和 `is_owner()`，并给 `authenticated` / `service_role` 授予所需的表权限。Supabase 新项目默认不会自动给这些角色授表权限，`0002_grants.sql` 不能省。
 
 ### 2. 部署 Edge Function
 
 ```bash
 supabase functions deploy agent-api --no-verify-jwt
-supabase secrets set APP_ORIGIN=https://fangcun11.github.io
+supabase functions deploy member-login --no-verify-jwt
+supabase functions deploy member-admin --no-verify-jwt
+supabase functions deploy member-bootstrap --no-verify-jwt
+supabase functions deploy member-self --no-verify-jwt
+supabase secrets set APP_ORIGIN=https://fangcun11.github.io,http://localhost:5173
 ```
 
 `SUPABASE_URL` 和 `SUPABASE_SERVICE_ROLE_KEY` 由 Supabase 运行时自动注入，不需要手动设置。
@@ -89,13 +96,23 @@ supabase secrets set APP_ORIGIN=https://fangcun11.github.io
 Supabase Dashboard → Authentication → URL Configuration：
 
 - Site URL：`https://fangcun11.github.io/pkuxkx-collab/`
-- Redirect URLs：`https://fangcun11.github.io/pkuxkx-collab/**`、`http://localhost:5173/**`
+- Redirect URLs：`https://fangcun11.github.io/pkuxkx-collab/**`；本地开发时再补 `http://localhost:5173/**`
 
-如果要使用 GitHub 登录：Authentication → Providers → GitHub，填入 GitHub OAuth App 的 Client ID / Secret；GitHub OAuth App 的回调地址填：
+Supabase Dashboard → Authentication → Providers：
 
-```text
-https://<project-ref>.supabase.co/auth/v1/callback
+- **关闭 GitHub Provider**。成员不再走 GitHub OAuth。
+- 保留 Email Provider，但关闭 “Allow new users to sign up”。成员账号由 Edge Function 用 service role 创建，不经过公开注册。
+- 密码登录由 `member-login` 代理，Supabase Auth 的内部邮箱是 `<username>@members.pkuxkx.local`，成员看不到也不使用它。
+
+首次部署且还没有主控时，登录页加 `?bootstrap=1` 打开隐藏的“初始化主控”入口，或直接调用：
+
+```bash
+curl -sS -X POST "$SUPABASE_URL/functions/v1/member-bootstrap" \
+  -H "content-type: application/json" \
+  -d '{"username":"fangcun11","password":"至少12位密码","displayName":"主控"}'
 ```
+
+主控创建后该入口会返回 409，后续成员统一在主控后台的“成员”页创建。
 
 ### 4. 创建第一个 Agent
 
@@ -182,6 +199,15 @@ PKUXKX_AGENT_API=... PKUXKX_AGENT_KEY=... npm run agent:call -- claim '{"role":"
 
 完整契约见 [`docs/AGENT_API.md`](docs/AGENT_API.md)。
 
+## 成员账号与锁定
+
+- 主控在“成员”页创建账号，生成 20 位一次性密码；密码只显示一次。
+- 成员登录：账号 + 密码 → `member-login` 校验 → 返回一次性 `token_hash` → 前端 `verifyOtp` 换 Supabase session。
+- 连续失败 5 次：锁定 30 分钟；24 小时内累计 3 次锁定：转永久锁，必须主控在“成员”页点“解锁”。
+- 同一 IP 15 分钟内失败 30 次：触发限流。
+- 主控可以重置成员密码、停用/启用账号、解除锁定。
+- 所有登录尝试写入 `login_events`，只有 owner 能读。
+
 ## 数据模型
 
 - `agents`：名称、角色、类型、状态、key 哈希、key 前缀、最后活跃。
@@ -198,7 +224,10 @@ PKUXKX_AGENT_API=... PKUXKX_AGENT_KEY=... npm run agent:call -- claim '{"role":"
 - `service_role` 只存在于 Supabase Edge Function 运行时。
 - Agent key 只在创建时显示一次，数据库只存 SHA-256。
 - 不把密钥写进 Issue、PR、聊天记录或提交。
-- 当前人类成员权限是“可信小团队”模型：登录成员可读写任务和消息。要收紧到按角色授权，再补 `task_members` 表。
+- 人类成员权限是“可信小团队”模型：登录成员可读写任务和消息。`profiles.role` 区分 owner/member，只有 owner 能管理成员。
+- 成员密码使用 PBKDF2-HMAC-SHA256（210000 次迭代，16 字节 salt，32 字节 hash）存储；Supabase Auth 的内部密码是随机 48 位 hex，成员不知道。
+- 登录失败计数、锁定和审计都在服务端 Edge Function 完成，绕过前端直接打接口也会触发锁定。
+- `guard_profile_privileges()` 触发器禁止普通登录成员修改自己的 `role/status/username`，防止提权。
 
 ## 限制
 
