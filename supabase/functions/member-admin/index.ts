@@ -153,12 +153,11 @@ Deno.serve(async (req: Request) => {
         return fail('账号需为 3–32 位小写字母、数字、下划线或短横线。', 400, cors, 'invalid_username')
       }
 
-      const { data: existing } = await service
-        .from('profiles')
-        .select('id')
-        .or(`username.eq.${username},display_name.eq.${displayName}`)
-        .maybeSingle()
-      if (existing) return fail('账号或显示名已存在。', 409, cors, 'duplicate')
+      const [{ data: usernameClash }, { data: displayClash }] = await Promise.all([
+        service.from('profiles').select('id').eq('username', username).maybeSingle(),
+        service.from('profiles').select('id').eq('display_name', displayName).maybeSingle(),
+      ])
+      if (usernameClash || displayClash) return fail('账号或显示名已存在。', 409, cors, 'duplicate')
 
       const password = randomPassword()
       const email = `${username}@${INTERNAL_DOMAIN}`
